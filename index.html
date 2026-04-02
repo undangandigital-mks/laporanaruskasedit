@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ViP Enterprise Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        :root {
+            --header-height: 80px;
+        }
+
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #f1f5f9; 
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        .card-shadow { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+
+        /* Scrollable Area Fix for Mobile */
+        .table-container { 
+            position: relative;
+            max-height: 60vh; /* Default mobile height */
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch; /* Smooth scroll iOS */
+        }
+
+        @media (min-width: 768px) {
+    .table-container { 
+        max-height: none !important; /* Menghapus batas tinggi di desktop */
+        overflow-y: visible !important; /* Menghilangkan scrollbar internal */
+    }
+}
+
+        .loader { border-top-color: #3b82f6; animation: spinner 1.5s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .tab-active { border-bottom: 3px solid #2563eb; color: #2563eb; font-weight: 700; }
+        .filter-btn-active { background-color: #2563eb; color: white; border-color: #2563eb; }
+        
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+
+        /* Prevent body scroll when modal is open */
+        body.modal-open {
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="p-3 md:p-6 pb-20">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="mb-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div>
+        <h1 class="text-xl md:text-2xl font-bold text-slate-800 flex items-center gap-2">
+            <i class="fas fa-chart-line text-blue-600"></i>
+            ViP Enterprise
+        </h1>
+        <p class="text-slate-500 text-[10px] md:text-sm font-medium uppercase tracking-wider">Dashboard Monitoring Bisnis</p>
+    </div>
+
+    <div class="flex items-center gap-2 md:gap-3">
+    <input type="file" id="shopeeInput" class="hidden" accept=".xlsx">
+
+        <div class="relative group">
+    <button class="bg-orange-500 hover:bg-orange-600 text-white px-4 py-2.5 rounded-xl text-xs md:text-sm font-bold transition-all flex items-center gap-2 shadow-md active:scale-95">
+        <i class="fas fa-shopping-bag"></i> 
+        <span class="hidden md:inline">Import Shopee</span>
+        <span class="md:hidden">Shopee</span>
+        <i class="fas fa-chevron-down text-[10px]"></i>
+    </button>
+    
+    <div class="absolute left-0 mt-0 pt-2 w-48 hidden group-hover:block z-50">
+        <div class="bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden">
+            <button onclick="triggerShopeeImport('insertShopeeData')" 
+                class="w-full text-left px-4 py-3 text-xs font-bold text-slate-600 hover:bg-orange-50 hover:text-orange-600 transition-colors border-b border-slate-50">
+                <i class="fas fa-store mr-2"></i> Akun 1 (Muflih Print)
+            </button>
+            <button onclick="triggerShopeeImport('insertShopeeData2')" 
+                class="w-full text-left px-4 py-3 text-xs font-bold text-slate-600 hover:bg-orange-50 hover:text-orange-600 transition-colors">
+                <i class="fas fa-store mr-2"></i> Akun 2 (Vi Printing)
+            </button>
+        </div>
+    </div>
+</div>
+
+    <input type="file" id="pembelianInput" class="hidden" accept=".xlsx" onchange="processPembelianExcel(this.files[0])">
+    <button onclick="document.getElementById('pembelianInput').click()" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2.5 rounded-xl text-xs md:text-sm font-bold transition-all flex items-center gap-2 shadow-md active:scale-95">
+        <i class="fas fa-cart-plus"></i> 
+        <span class="hidden md:inline">Import Pembelian</span>
+        <span class="md:hidden">Beli</span>
+    </button>
+
+    <button onclick="fetchAllData()" id="refreshBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl font-bold transition-all flex items-center gap-2 shadow-md active:scale-95 text-xs md:text-sm text-nowrap">
+        <i class="fas fa-sync-alt"></i> Sinkronisasi
+    </button>
+</div>
+
+            
+</header>
+
+        
+
+        <!-- Tab Navigation -->
+        <div class="flex border-b border-slate-200 mb-5 bg-white rounded-t-xl px-2 overflow-x-auto no-scrollbar">
+    <button onclick="switchTab('transaksi')" id="tab-transaksi" class="px-4 md:px-6 py-4 text-xs md:text-sm font-medium transition-all tab-active whitespace-nowrap">
+        <i class="fas fa-exchange-alt mr-2"></i>Transaksi
+    </button>
+    <button onclick="switchTab('piutang')" id="tab-piutang" class="px-4 md:px-6 py-4 text-xs md:text-sm font-medium transition-all text-slate-500 whitespace-nowrap">
+        <i class="fas fa-hand-holding-usd mr-2"></i>Piutang
+    </button>
+    <button onclick="switchTab('stok')" id="tab-stok" class="px-4 md:px-6 py-4 text-xs md:text-sm font-medium transition-all text-slate-500 whitespace-nowrap">
+        <i class="fas fa-boxes mr-2"></i>Stok
+    </button>
+    
+    <button onclick="switchTab('kas')" id="tab-kas" class="px-4 md:px-6 py-4 text-xs md:text-sm font-medium transition-all text-slate-500 whitespace-nowrap">
+        <i class="fas fa-cash-register mr-2"></i>Saldo Kas
+    </button>
+    <button onclick="switchTab('labarugi')" id="tab-labarugi" class="px-4 md:px-6 py-4 text-xs md:text-sm font-medium transition-all text-slate-500 whitespace-nowrap">
+        <i class="fas fa-chart-line mr-2"></i>Laba Rugi
+    </button>
+</div>
+        <!-- Dashboard Stats -->
+        <div id="statsGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+            <div class="bg-white p-3 md:p-4 rounded-xl card-shadow border-l-4 border-green-500">
+                <div class="text-[9px] font-bold text-slate-400 uppercase mb-1">Pendapatan</div>
+                <div id="totalMasuk" class="text-xs md:text-lg font-bold text-slate-800 truncate">Rp 0</div>
+            </div>
+            <div class="bg-white p-3 md:p-4 rounded-xl card-shadow border-l-4 border-red-500">
+                <div class="text-[9px] font-bold text-slate-400 uppercase mb-1">Pengeluaran</div>
+                <div id="totalKeluar" class="text-xs md:text-lg font-bold text-slate-800 truncate">Rp 0</div>
+            </div>
+            <div class="bg-white p-3 md:p-4 rounded-xl md:rounded-2xl card-shadow border-l-4 border-blue-600">
+    <div class="flex items-center justify-between mb-1 md:mb-2">
+        <div class="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-wider">Laba Kotor</div>
+        <div class="w-7 h-7 md:w-8 md:h-8 bg-blue-50 rounded-lg flex items-center justify-center">
+            <i class="fas fa-wallet text-blue-600 text-xs md:text-sm"></i>
+        </div>
+    </div>
+    <div class="text-xs md:text-lg font-bold text-blue-700 truncate" id="totalSaldo">Rp 0</div>
+</div>
+            <div class="bg-white p-3 md:p-4 rounded-xl card-shadow border-l-4 border-orange-500">
+                <div class="text-[9px] font-bold text-slate-400 uppercase mb-1">Sisa Piutang</div>
+                <div id="totalPiutang" class="text-xs md:text-lg font-bold text-slate-800 truncate">Rp 0</div>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="bg-white p-4 rounded-xl card-shadow mb-5 space-y-4">
+            <div class="flex flex-col md:flex-row gap-3 items-center justify-between">
+                <div class="relative w-full md:max-w-xs">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="searchInput" oninput="handleSearch()" placeholder="Cari data..." 
+                        class="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                
+                <div class="flex gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 no-scrollbar">
+                    <button onclick="setDateFilter('all')" id="btn-date-all" class="px-3 py-1.5 text-[9px] font-bold border border-slate-200 rounded-lg transition-all filter-btn-active whitespace-nowrap uppercase">Semua</button>
+                    <button onclick="setDateFilter('today')" id="btn-date-today" class="px-3 py-1.5 text-[9px] font-bold border border-slate-200 rounded-lg transition-all hover:bg-slate-50 whitespace-nowrap uppercase">Hari Ini</button>
+                    <button onclick="setDateFilter('month')" id="btn-date-month" class="px-3 py-1.5 text-[9px] font-bold border border-slate-200 rounded-lg transition-all hover:bg-slate-50 whitespace-nowrap uppercase">Bulan Ini</button>
+                </div>
+            </div>
+
+            <div class="flex flex-col md:flex-row gap-3 items-center border-t border-slate-50 pt-3">
+                <div class="flex items-center gap-2 w-full md:w-auto">
+                    <label class="text-[9px] font-bold text-slate-400 uppercase whitespace-nowrap">Mulai</label>
+                    <input type="date" id="dateStart" onchange="handleDateChange()" class="w-full md:w-auto text-xs border border-slate-200 rounded-lg p-2 focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="flex items-center gap-2 w-full md:w-auto">
+                    <label class="text-[9px] font-bold text-slate-400 uppercase whitespace-nowrap">Sampai</label>
+                    <input type="date" id="dateEnd" onchange="handleDateChange()" class="w-full md:w-auto text-xs border border-slate-200 rounded-lg p-2 focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <button onclick="resetDateRange()" class="text-[10px] font-bold text-blue-600 hover:text-blue-800 uppercase px-2 py-1 tracking-tight">Reset Kalender</button>
+            </div>
+        </div>
+
+        <!-- Table Display Area -->
+        <div class="bg-white rounded-xl card-shadow overflow-hidden border border-slate-100 mb-20">
+            <div id="rowCounter" class="px-4 py-2 bg-slate-50 border-b border-slate-100 text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+                Memuat Data...
+            </div>
+            
+            <div class="table-container">
+                <table class="w-full text-left border-collapse" id="mainTable">
+                    <thead class="bg-slate-100 sticky top-0 z-10 border-b border-slate-200 text-[9px] uppercase text-slate-500 tracking-widest font-bold" id="tableHead"></thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-100 text-[12px] md:text-[13px]"></tbody>
+                </table>
+                
+                <div id="loadingOverlay" class="p-16 flex flex-col items-center justify-center">
+                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-200 h-8 w-8 mb-3"></div>
+                    <p class="text-slate-500 text-xs font-medium">Menyinkronkan data...</p>
+                </div>
+            </div>
+
+            <!-- Pagination Fixed at Bottom of Card -->
+            <div class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex items-center justify-between">
+                <div class="text-[10px] text-slate-500 font-bold uppercase">
+                    Hal <span id="currentPageLabel">1</span> / <span id="totalPagesLabel">1</span>
+                </div>
+                <div class="flex gap-2">
+                    <button id="prevBtn" onclick="prevPage()" class="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 disabled:opacity-50 hover:bg-slate-50 transition-all">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <button id="nextBtn" onclick="nextPage()" class="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 disabled:opacity-50 hover:bg-slate-50 transition-all">
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Detail -->
+    <div id="detailModal" class="fixed inset-0 z-50 hidden flex items-end md:items-center justify-center p-0 md:p-4 bg-black/60 backdrop-blur-sm">
+        <div id="modalContent" class="bg-white rounded-t-3xl md:rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden transition-all transform translate-y-full md:translate-y-0 md:scale-95 opacity-0">
+            <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                    <i class="fas fa-info-circle text-blue-500"></i> Detail Transaksi
+                </h3>
+                <button onclick="closeModal()" class="w-10 h-10 flex items-center justify-center bg-slate-200/50 rounded-full text-slate-500 hover:bg-slate-200 transition-all">&times;</button>
+            </div>
+            <div id="modalBody" class="p-6 space-y-5 overflow-y-auto max-h-[70vh]"></div>
+            <div class="px-6 py-4 border-t border-slate-100 bg-white">
+                <button onclick="closeModal()" class="w-full bg-slate-900 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-widest active:scale-95 transition-all">Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="kasPage" class="page-content hidden p-4">
+        <h2 class="text-xl font-bold mb-4 text-slate-800">Laporan Saldo Kas</h2>
+        <div id="kasContent" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            </div>
+    </div>
+
+    <div id="labarugiPage" class="page-content hidden p-4">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+            <h2 class="text-xl font-bold text-slate-800 text-sm md:text-xl">Laporan Laba Rugi</h2>
+            
+            <div class="flex items-center gap-2 bg-white p-2 rounded-xl shadow-sm border border-slate-200">
+                <input type="date" id="lrDateStart" onchange="renderLabaRugi()" class="text-[10px] md:text-xs font-medium text-slate-600 focus:outline-none">
+                <span class="text-slate-300">/</span>
+                <input type="date" id="lrDateEnd" onchange="renderLabaRugi()" class="text-[10px] md:text-xs font-medium text-slate-600 focus:outline-none">
+                <button onclick="resetLRFilter()" class="ml-2 text-slate-400 hover:text-red-500">
+                    <i class="fas fa-undo-alt text-[10px]"></i>
+                </button>
+            </div>
+        </div>
+        <div id="labarugiContent" class="bg-white rounded-2xl p-6 card-shadow">
+            </div>
+    </div>
+
+    <script>
+        const URLS = {
+            transaksi: "https://docs.google.com/spreadsheets/d/e/2PACX-1vRvAQXltAVp8lnrXXVVPJr1hYEi8cAJrqz182qT23eaiI8t-MoBrEtE7bAAJqKEyKKTig4hpA9DNuQB/pub?gid=2057149863&single=true&output=csv",
+            piutang: "https://docs.google.com/spreadsheets/d/e/2PACX-1vRvAQXltAVp8lnrXXVVPJr1hYEi8cAJrqz182qT23eaiI8t-MoBrEtE7bAAJqKEyKKTig4hpA9DNuQB/pub?gid=1961183383&single=true&output=csv",
+            stok: "https://docs.google.com/spreadsheets/d/e/2PACX-1vRvAQXltAVp8lnrXXVVPJr1hYEi8cAJrqz182qT23eaiI8t-MoBrEtE7bAAJqKEyKKTig4hpA9DNuQB/pub?gid=1595956432&single=true&output=csv"
+        };
+        // 1. Definisikan URL Apps Script di tingkat global (di awal script)
+window.SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwTczYtdSQojBRttwT-aC7_WQ6XgtigomgB2A3ETMXr-S5CRsU47EAhLaYfeinsT74/exec";
+
+
+        let currentTab = 'transaksi';
+        let db = { transaksi: [], piutang: [], stok: [] };
+        let currentPage = 1;
+        const rowsPerPage = 50;
+        let filteredData = [];
+        let dateFilterMode = 'all';
+
+     // Modifikasi fungsi processShopeeExcel Anda agar menerima parameter action
+async function processShopeeExcel(file, actionTarget = 'insertShopeeData') {
+    if (!file) return;
+    
+    // Sesuaikan selector agar bisa menangani tombol dropdown
+    const btn = document.querySelector(".bg-orange-500");
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Memproses...';
+    btn.disabled = true;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            
+            // Nama sheet laporan penghasilan shopee biasanya "Income"
+            const sheetName = "Income";
+            const worksheet = workbook.Sheets[sheetName];
+            
+            if (!worksheet) {
+                alert("Gagal: Sheet bernama 'Income' tidak ditemukan.");
+                return;
+            }
+
+            // Memulai pembacaan dari baris ke-6 (range: 5)
+            const rawData = XLSX.utils.sheet_to_json(worksheet, { range: 5 });
+            const shopeeDataToSave = [];
+
+            const parseVal = (val) => {
+                if (typeof val === 'number') return val;
+                if (!val || val === "-") return 0;
+                return parseFloat(String(val).replace(/[^\d.-]/g, '')) || 0;
+            };
+
+            rawData.forEach(row => {
+                if (row['No. Pesanan']) {
+                    const hargaAsli = parseVal(row['Harga Asli Produk']);
+                    const returKePembeli = parseVal(row['Jumlah Pengembalian Dana ke Pembeli']);
+                    const diskonProduk = parseVal(row['Total Diskon Produk']);
+
+                    // Hitung Omzet Bruto Bersih
+                    const brutoBersih = hargaAsli - Math.abs(returKePembeli) - Math.abs(diskonProduk);
+                    
+                    // Hitung total semua potongan
+                    const admin = parseVal(row['Biaya Administrasi']);
+                    const layanan = parseVal(row['Biaya Layanan']);
+                    const transaksi = parseVal(row['Biaya Transaksi']);
+                    const kampanye = parseVal(row['Biaya Kampanye']);
+                    const proses = parseVal(row['Biaya Proses Pesanan']);
+                    
+                    const totalPotongan = Math.abs(admin + layanan + transaksi + kampanye + proses);
+                    const netIncome = parseVal(row['Total Penghasilan']);
+
+                    shopeeDataToSave.push({
+                        tgl_cair: row['Tanggal Dana Dilepaskan'] || '',
+                        no_pesanan: row['No. Pesanan'],
+                        sku: row['Username (Pembeli)'] || '', // Menggunakan kolom pembeli jika SKU tidak ada
+                        omzet_bruto: brutoBersih,
+                        total_potongan: totalPotongan,
+                        net_income: netIncome
+                    });
+                }
+            });
+
+            if (shopeeDataToSave.length === 0) {
+                alert("Data kosong atau format header salah.");
+            } else {
+                // KIRIM KE BACKEND DENGAN ACTION DINAMIS
+                await fetch(window.SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: actionTarget, // 'insertShopeeData' atau 'insertShopeeData2'
+                        data: shopeeDataToSave
+                    })
+                });
+
+                const namaAkun = actionTarget === 'insertShopeeData' ? "Akun 1 (Muflih Print)" : "Akun 2 (Vi Printing)";
+                alert(`Berhasil! ${shopeeDataToSave.length} data untuk ${namaAkun} telah diimport.`);
+                
+                if (typeof fetchAllData === "function") fetchAllData();
+            }
+
+        } catch (error) {
+            console.error("Error Detail:", error);
+            alert("Terjadi kesalahan teknis saat membaca file.");
+        } finally {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+// Tambahkan fungsi trigger ini agar sinkron dengan dropdown HTML sebelumnya
+let currentShopeeAction = 'insertShopeeData';
+function triggerShopeeImport(action) {
+    currentShopeeAction = action;
+    document.getElementById('shopeeInput').click();
+}
+
+// Event listener untuk input file
+document.getElementById('shopeeInput').onchange = function() {
+    if (this.files && this.files[0]) {
+        processShopeeExcel(this.files[0], currentShopeeAction);
+        this.value = ''; // Reset input agar bisa upload file yang sama jika perlu
+    }
+};
+
+        function formatIDR(val) {
+            const num = parseFloat(val) || 0;
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num);
+        }
+
+ function switchTab(tab) {
+    // 1. Reset State Global
+    currentTab = tab;
+    currentPage = 1;
+
+    // 2. Definisi elemen utama dashboard
+    const statsGrid = document.getElementById('statsGrid');
+    const filterContainer = document.querySelector('.bg-white.p-4.rounded-xl.card-shadow');
+    const tableContainer = document.querySelector('.bg-white.rounded-xl.card-shadow.overflow-hidden');
+    const mainDashboardElements = [statsGrid, filterContainer, tableContainer];
+
+    // Target elemen filter spesifik berdasarkan kode Anda
+    const dateQuickFilters = document.querySelector('.flex.gap-2.overflow-x-auto'); // Container tombol Semua, Hari Ini, dll
+    const dateInputSection = document.getElementById('dateStart')?.closest('.grid.grid-cols-2'); // Container Input Tanggal
+    const btnResetRange = document.querySelector('button[onclick="resetDateRange()"]')?.parentElement; // Container Reset Kalender
+
+    // 3. Sembunyikan SEMUA halaman laporan khusus (page-content)
+    document.querySelectorAll('.page-content').forEach(p => p.classList.add('hidden'));
+
+    // 4. Update Visual Tombol Navigasi Tab Utama
+    document.querySelectorAll('[id^="tab-"]').forEach(btn => {
+        btn.classList.remove('tab-active', 'text-blue-600', 'font-bold');
+        btn.classList.add('text-slate-500');
+    });
+
+    // 5. Logika Percabangan Tampilan
+    if (tab === 'kas' || tab === 'labarugi') {
+        // --- MODE LAPORAN (Saldo Kas & Laba Rugi) ---
+        mainDashboardElements.forEach(el => el?.classList.add('hidden'));
+        const targetPage = document.getElementById(tab + 'Page');
+        if (targetPage) targetPage.classList.remove('hidden');
+
+        if (tab === 'kas') {
+            renderLaporanKas();
+        } else {
+            if(document.getElementById('lrDateStart')) {
+                document.getElementById('lrDateStart').value = document.getElementById('dateStart').value;
+                document.getElementById('lrDateEnd').value = document.getElementById('dateEnd').value;
+            }
+            renderLabaRugi();
+        }
+    } else {
+        // --- MODE DATA (Transaksi, Piutang, Stok) ---
+        mainDashboardElements.forEach(el => el?.classList.remove('hidden'));
+
+        // LOGIKA PEMBERSIHAN FILTER TANGGAL (AGRESIF UNTUK STOK & PIUTANG)
+        if (tab === 'stok' || tab === 'piutang') {
+            if (dateQuickFilters) dateQuickFilters.classList.add('hidden');
+            if (dateInputSection) dateInputSection.classList.add('hidden');
+            if (btnResetRange) btnResetRange.classList.add('hidden');
+            
+            // Netralkan nilai filter agar data tidak terpotong oleh filter tanggal sebelumnya
+            document.getElementById('dateStart').value = "";
+            document.getElementById('dateEnd').value = "";
+        } else {
+            // Tampilkan kembali elemen filter jika kembali ke tab Transaksi/Semua
+            if (dateQuickFilters) dateQuickFilters.classList.remove('hidden');
+            if (dateInputSection) dateInputSection.classList.remove('hidden');
+            if (btnResetRange) btnResetRange.classList.remove('hidden');
+        }
+
+        // KHUSUS TAB STOK: Tampilkan Kartu Total Nilai Aset
+        if (tab === 'stok') {
+            statsGrid.innerHTML = `
+                <div class="col-span-full bg-white p-6 rounded-2xl shadow-sm border border-blue-100 flex items-center justify-between">
+                    <div>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Nilai Aset Stok</p>
+                        <h3 id="totalAsetStok" class="text-2xl font-black text-blue-600">Rp 0</h3>
+                    </div>
+                    <div class="w-12 h-12 bg-blue-50 text-blue-500 rounded-2xl flex items-center justify-center text-xl">
+                        <i class="fas fa-boxes-stacked"></i>
+                    </div>
+                </div>
+            `;
+        } else {
+            // STRUKTUR 4 KARTU UNTUK TRANSAKSI/PIUTANG
+            statsGrid.innerHTML = `
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase">Pendapatan</p>
+                    <h3 id="totalMasuk" class="text-sm font-bold text-slate-800">Rp 0</h3>
+                </div>
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase">Pengeluaran</p>
+                    <h3 id="totalKeluar" class="text-sm font-bold text-slate-800">Rp 0</h3>
+                </div>
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase">Laba Kotor</p>
+                    <h3 id="totalSaldo" class="text-sm font-bold text-slate-800">Rp 0</h3>
+                </div>
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase">Sisa Piutang</p>
+                    <h3 id="totalPiutang" class="text-sm font-bold text-slate-800">Rp 0</h3>
+                </div>
+            `;
+        }
+        
+        renderContent(); 
+    }
+
+    // 6. Tandai Tombol yang Aktif
+    const activeBtn = document.getElementById('tab-' + tab);
+    if (activeBtn) {
+        activeBtn.classList.add('tab-active', 'text-blue-600', 'font-bold');
+        activeBtn.classList.remove('text-slate-500');
+    }
+}
+        
+        async function fetchAllData() {
+    const btn = document.getElementById('refreshBtn');
+    const loader = document.getElementById('loadingOverlay');
+    btn.disabled = true;
+    loader.classList.remove('hidden');
+
+    try {
+        // 1. Ambil data CSV Publik (Transaksi, Piutang, Stok)
+        const results = await Promise.all([
+            fetchCSV(URLS.transaksi),
+            fetchCSV(URLS.piutang),
+            fetchCSV(URLS.stok)
+        ]);
+        
+        db.transaksi = results[0];
+        db.piutang = results[1];
+        db.stok = results[2];
+
+        // 2. AMBIL DATA SHOPEE DARI APPS SCRIPT
+        const shopeeRes = await fetch(`${window.SCRIPT_URL}?action=getShopeeData`);
+        const shopeeJson = await shopeeRes.json();
+        db.shopee_income = shopeeJson.data || [];
+
+        setDateFilter('all');
+    } catch (e) {
+        console.error("Gagal mengambil data:", e);
+        // Tetap jalankan render meskipun shopee gagal agar data lain muncul
+        setDateFilter('all'); 
+    } finally {
+        btn.disabled = false;
+        loader.classList.add('hidden');
+    }
+}
+
+        function fetchCSV(url) {
+            return new Promise((resolve, reject) => {
+                Papa.parse(url, {
+                    download: true,
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: (results) => resolve(results.data),
+                    error: (err) => reject(err)
+                });
+            });
+        }
+
+// Variable pembantu untuk menangani target akun
+let currentShopeeAction = 'insertShopeeData';
+
+function triggerShopeeImport(action) {
+    currentShopeeAction = action;
+    document.getElementById('shopeeInput').click();
+}
+
+async function processShopeeExcel(file, actionTarget = 'insertShopeeData') {
+    if (!file) return;
+    
+    // Ambil tombol untuk indikator loading
+    const btn = document.querySelector(".bg-orange-500");
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Memproses...';
+    btn.disabled = true;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const worksheet = workbook.Sheets["Income"];
+            
+            if (!worksheet) {
+                throw new Error("Sheet bernama 'Income' tidak ditemukan.");
+            }
+
+            // Baca mulai dari baris ke-6 (header Shopee biasanya di baris ini)
+            const rawData = XLSX.utils.sheet_to_json(worksheet, { range: 5 });
+            const shopeeDataToSave = rawData.filter(row => row['No. Pesanan']).map(row => {
+                const parseVal = (val) => {
+                    if (typeof val === 'number') return val;
+                    if (!val || val === "-") return 0;
+                    return parseFloat(String(val).replace(/[^\d.-]/g, '')) || 0;
+                };
+
+                const hargaAsli = parseVal(row['Harga Asli Produk']);
+                const retur = parseVal(row['Jumlah Pengembalian Dana ke Pembeli']);
+                const diskon = parseVal(row['Total Diskon Produk']);
+                
+                // Hitung biaya admin & layanan
+                const admin = parseVal(row['Biaya Administrasi']);
+                const layanan = parseVal(row['Biaya Layanan']);
+                const transaksi = parseVal(row['Biaya Transaksi']);
+                const kampanye = parseVal(row['Biaya Kampanye']);
+                const proses = parseVal(row['Biaya Proses Pesanan']);
+
+                return {
+                    tgl_cair: row['Tanggal Dana Dilepaskan'] || '',
+                    no_pesanan: row['No. Pesanan'],
+                    sku: row['Username (Pembeli)'] || '', 
+                    omzet_bruto: hargaAsli - Math.abs(retur) - Math.abs(diskon),
+                    total_potongan: Math.abs(admin + layanan + transaksi + kampanye + proses),
+                    net_income: parseVal(row['Total Penghasilan'])
+                };
+            });
+
+            if (shopeeDataToSave.length === 0) {
+                throw new Error("Tidak ada data pesanan yang valid ditemukan.");
+            }
+
+            // Kirim ke Apps Script
+            const response = await fetch(window.SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // Gunakan text/plain untuk menghindari preflight CORS
+                body: JSON.stringify({
+                    action: actionTarget, 
+                    data: shopeeDataToSave
+                })
+            });
+
+            const result = await response.json();
+            
+            if (result.result === "success") {
+                const akun = actionTarget === 'insertShopeeData' ? "Akun 1" : "Akun 2";
+                alert(`Berhasil! ${shopeeDataToSave.length} data ${akun} telah diimport.`);
+                if (typeof fetchAllData === "function") fetchAllData();
+            } else {
+                throw new Error(result.message || "Gagal menyimpan ke database.");
+            }
+
+        } catch (error) {
+            console.error("Error Import:", error);
+            alert("Gagal Import: " + error.message);
+        } finally {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+            document.getElementById('shopeeInput').value = ''; // Reset input file
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+// Hubungkan input file dengan event listener
+document.getElementById('shopeeInput').addEventListener('change', function() {
+    processShopeeExcel(this.files[0], currentShopeeAction);
+});
+        
+
+      function calculateStats() {
+    const statsGrid = document.getElementById('statsGrid');
+
+    // --- LOGIKA KHUSUS TAB STOK ---
+    if (currentTab === 'stok') {
+        statsGrid.classList.remove('hidden');
+        
+        let totalAsetStok = 0;
+        const query = document.getElementById('searchInput').value.toLowerCase();
+
+        // Hitung total aset berdasarkan data yang terlihat (terfilter)
+        db.stok.forEach(item => {
+            const nama = (item["Nama Barang"] || "").toLowerCase();
+            const pass = nama.includes(query);
+
+            if (pass) {
+                const sisa = parseFloat(item["Sisa Stok"]) || 0;
+                const harga = parseFloat(item["Harga Beli Terbaru"]) || 0;
+                // Jika stok minus, nilai aset dianggap 0 (sesuai instruksi sebelumnya)
+                totalAsetStok += (Math.max(0, sisa) * harga);
+            }
+        });
+
+        // Update UI khusus kartu Total Aset
+        const elAset = document.getElementById('totalAsetStok');
+        if (elAset) {
+            elAset.innerText = formatIDR(totalAsetStok);
+        }
+        return; // Berhenti di sini jika di tab stok
+    } 
+
+    // --- LOGIKA TAB TRANSAKSI / PIUTANG ---
+    statsGrid.classList.remove('hidden');
+            
+    let masuk = 0, keluar = 0, piutangTerfilter = 0, piutangTotalSemua = 0, totalRefund = 0;
+    
+    const excludedCategories = ["transfer saldo", "saldo awal"];
+    const refundCategory = "pengembalian dana"; 
+
+    const query = document.getElementById('searchInput').value.toLowerCase();
+    const start = document.getElementById('dateStart').value;
+    const end = document.getElementById('dateEnd').value;
+
+    // 1. HITUNG TRANSAKSI (DENGAN FILTER)
+    db.transaksi.forEach(r => {
+        let pass = Object.values(r).some(v => String(v).toLowerCase().includes(query));
+        if (pass && (start || end)) {
+            const dateStr = r["Waktu"];
+            if(dateStr) {
+                const itemTime = new Date(dateStr).getTime();
+                if(!isNaN(itemTime)) {
+                    if(start) pass = pass && itemTime >= new Date(start).getTime();
+                    if(end) pass = pass && itemTime <= new Date(end).setHours(23, 59, 59, 999);
+                }
+            }
+        }
+        
+        if (pass) {
+            const category = (r["Kategori"] || "").toLowerCase().trim();
+            const isExcluded = excludedCategories.some(excluded => category.includes(excluded));
+            
+            if (!isExcluded) {
+                const rMasuk = parseFloat(r["Masuk"]) || 0;
+                const rKeluar = parseFloat(r["Keluar"]) || 0;
+
+                if (category.includes(refundCategory)) {
+                    totalRefund += rKeluar;
+                } else {
+                    masuk += rMasuk;
+                    keluar += rKeluar;
+                }
+            }
+        }
+    });
+
+    // 2. HITUNG PIUTANG (DENGAN FILTER)
+    db.piutang.forEach(r => {
+        const sisa = parseFloat(r["Sisa Piutang"]) || 0;
+        const status = (r["Status"] || "").toLowerCase();
+        
+        if (sisa > 0 && status !== 'lunas') {
+            piutangTotalSemua += sisa;
+
+            let passPiutang = Object.values(r).some(v => String(v).toLowerCase().includes(query));
+            if (passPiutang && (start || end)) {
+                const dateStr = r["Waktu"];
+                if(dateStr) {
+                    const itemTime = new Date(dateStr).getTime();
+                    if(!isNaN(itemTime)) {
+                        if(start) passPiutang = passPiutang && itemTime >= new Date(start).getTime();
+                        if(end) passPiutang = passPiutang && itemTime <= new Date(end).setHours(23, 59, 59, 999);
+                    }
+                }
+            }
+            if (passPiutang) {
+                piutangTerfilter += sisa;
+            }
+        }
+    });
+
+    // --- KALKULASI AKHIR ---
+    const pendapatanFinal = (masuk - totalRefund) + piutangTerfilter;
+    const labaKotor = masuk - (keluar + totalRefund);
+
+    // Update UI Dashboard (Pastikan ID elemen sesuai dengan HTML statsGrid baru)
+    if (document.getElementById('totalMasuk')) document.getElementById('totalMasuk').innerText = formatIDR(pendapatanFinal);
+    if (document.getElementById('totalKeluar')) document.getElementById('totalKeluar').innerText = formatIDR(keluar); 
+    
+    const saldoEl = document.getElementById('totalSaldo');
+    if (saldoEl) {
+        saldoEl.innerText = formatIDR(labaKotor); 
+        saldoEl.className = labaKotor < 0 
+            ? "text-xs md:text-lg font-bold text-red-600 truncate" 
+            : "text-xs md:text-lg font-bold text-blue-700 truncate";
+    }
+    
+    if (document.getElementById('totalPiutang')) document.getElementById('totalPiutang').innerText = formatIDR(piutangTotalSemua);
+}
+        
+function renderLabaRugi() {
+    const container = document.getElementById('labarugiContent');
+    
+    // Inisialisasi Variabel
+    let pendapatanTunai = 0;
+    let sisaPiutangPeriodeIni = 0;
+    let beban = 0;
+    let pengembalian = 0;
+    
+    // Variabel Khusus Shopee
+    let omzetShopee = 0;
+    let potonganShopee = 0;
+
+    // 1. Ambil Filter Tanggal
+    const startInput = document.getElementById('lrDateStart').value;
+    const endInput = document.getElementById('lrDateEnd').value;
+    
+    const startTime = startInput ? new Date(startInput).getTime() : -Infinity;
+    const endTime = endInput ? new Date(endInput).setHours(23, 59, 59, 999) : Infinity;
+
+    // 2. HITUNG PIUTANG (Hanya yang terjadi di periode ini)
+    if (db.piutang) {
+        db.piutang.forEach(p => {
+            const pDate = new Date(p["Waktu"]).getTime();
+            if (!isNaN(pDate) && pDate >= startTime && pDate <= endTime) {
+                const totalTagihan = parseFloat(p["Total Tagihan"]) || 0;
+                const dp = parseFloat(p["DP"]) || 0;
+                sisaPiutangPeriodeIni += (totalTagihan - dp);
+            }
+        });
+    }
+
+      // 3. HITUNG TRANSAKSI (Cash Flow Manual)
+db.transaksi.forEach(r => {
+    const itemTime = new Date(r["Waktu"]).getTime();
+    if (!isNaN(itemTime) && itemTime >= startTime && itemTime <= endTime) {
+        const cat = (r["Kategori"] || "").toLowerCase().trim();
+        const ket = (r["Keterangan"] || "").toLowerCase().trim(); // Ambil kolom keterangan
+
+        // Filter pengecualian: Transfer Saldo, Saldo Awal, DAN Tarik Dana Shopee
+        if (
+            ["transfer saldo", "saldo awal"].some(ex => cat.includes(ex)) || 
+            ket.includes("tarik dana shopee1")
+        ) {
+            return; 
+        }
+
+        if (cat.includes("pengembalian dana")) {
+            pengembalian += parseFloat(r["Keluar"]) || 0;
+        } else {
+            if (!cat.includes("cicilan piutang")) {
+                pendapatanTunai += parseFloat(r["Masuk"]) || 0;
+            }
+            beban += parseFloat(r["Keluar"]) || 0;
+        }
+    }
+});
+
+     
+    console.log("Data Shopee di DB:", db.shopee_income);
+console.log("Filter Range:", new Date(startTime), "sampai", new Date(endTime));
+
+// 4. LOGIKA BARU: HITUNG DATA SHOPEE
+if (db.shopee_income && Array.isArray(db.shopee_income)) {
+    const parseAmount = (val) => {
+        if (typeof val === 'number') return val;
+        if (!val) return 0;
+        return parseFloat(String(val).replace(/[^\d.-]/g, '')) || 0;
+    };
+
+    db.shopee_income.forEach(s => {
+        // SESUAIKAN DENGAN CONSOLE: 'Tgl Cair'
+        const rawDate = s['Tgl Cair'] || s.tgl_cair; 
+        if (!rawDate) return;
+
+        // Normalisasi Tanggal ISO ke Lokal (YYYY-MM-DD)
+        const cleanDateStr = String(rawDate).substring(0, 10);
+        const sDate = new Date(cleanDateStr).setHours(0, 0, 0, 0);
+
+        // Filter Tanggal
+        const filterStart = startInput ? new Date(startInput).setHours(0, 0, 0, 0) : -Infinity;
+        const filterEnd = endInput ? new Date(endInput).setHours(23, 59, 59, 999) : Infinity;
+
+        if (sDate >= filterStart && sDate <= filterEnd) {
+            // SESUAIKAN DENGAN CONSOLE: 'Bruto' dan 'Potongan'
+            const bruto = parseAmount(s['Bruto'] || s.omzet_bruto);
+            const potongan = parseAmount(s['Potongan'] || s.total_potongan);
+
+            omzetShopee += bruto;
+            potonganShopee += potongan;
+        }
+    });
+}
+
+    // 5. KALKULASI AKHIR (Gabungan Manual + Shopee)
+    const pendapatanKotorTotal = pendapatanTunai + sisaPiutangPeriodeIni + omzetShopee;
+    const totalBebanGabungan = beban + potonganShopee;
+    const pendapatanBersih = pendapatanKotorTotal - pengembalian;
+    const labaBersih = pendapatanBersih - totalBebanGabungan;
+
+    // 6. RENDER TAMPILAN
+    container.innerHTML = `
+        <div class="mb-4 text-[10px] font-bold text-blue-600 uppercase tracking-widest">
+            Analisis Periode: ${startInput || 'Semua'} - ${endInput || 'Sekarang'}
+        </div>
+        <div class="space-y-4">
+            <div class="flex justify-between border-b border-slate-100 pb-2">
+                <span class="text-sm text-slate-600">Penjualan Toko (Tunai)</span>
+                <span class="text-sm font-medium text-slate-900">${formatIDR(pendapatanTunai)}</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-100 pb-2">
+                <span class="text-sm text-slate-600">Penjualan Shopee (Bruto)</span>
+                <span class="text-sm font-medium text-orange-600">${formatIDR(omzetShopee)}</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-100 pb-2">
+                <span class="text-sm text-slate-600">Piutang Pelanggan</span>
+                <span class="text-sm font-medium text-blue-500">+${formatIDR(sisaPiutangPeriodeIni)}</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-100 pb-3 font-bold bg-slate-50 p-2 rounded-lg mt-2">
+                <span class="text-sm text-slate-700">Total Omzet Kotor</span>
+                <span class="text-sm text-green-600">${formatIDR(pendapatanKotorTotal)}</span>
+            </div>
+
+            <div class="pt-2">
+                <div class="flex justify-between text-xs text-slate-500 mb-1">
+                    <span>Beban Operasional Toko</span>
+                    <span>-${formatIDR(beban)}</span>
+                </div>
+                <div class="flex justify-between text-xs text-slate-500 mb-1">
+                    <span>Biaya Admin & Layanan Shopee</span>
+                    <span>-${formatIDR(potonganShopee)}</span>
+                </div>
+                <div class="flex justify-between text-xs text-red-500 mb-2">
+                    <span>Retur / Pengembalian Dana</span>
+                    <span>-${formatIDR(pengembalian)}</span>
+                </div>
+            </div>
+
+            <div class="mt-6 p-4 rounded-2xl ${labaBersih >= 0 ? 'bg-blue-600 text-white' : 'bg-red-600 text-white'} shadow-lg transition-all">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <p class="text-[10px] font-bold uppercase opacity-80">Laba / Rugi Bersih</p>
+                        <h3 class="text-2xl font-black">${formatIDR(labaBersih)}</h3>
+                    </div>
+                    <i class="fas ${labaBersih >= 0 ? 'fa-chart-line' : 'fa-chart-bar'} text-3xl opacity-30"></i>
+                </div>
+            </div>
+            
+            <p class="text-[9px] text-center text-slate-400 italic">Data shopee diambil berdasarkan tanggal dana dilepaskan.</p>
+        </div>
+    `;
+}
+        
+
+function renderLaporanKas() {
+    const container = document.getElementById('kasContent'); 
+    
+    let data = { 
+        saldoAwal: 0,
+        penjualanLangsung: 0, 
+        cicilanPiutang: 0,
+        totalTagihanPiutang: 0, 
+        totalDPPiutang: 0,
+        sisaPiutang: 0,
+        pembelian: 0, 
+        operasional: 0, 
+        saldo: 0,
+        cash: 0,
+        rekening: 0,
+        saldoShopee: 0,
+        totalTarikShopee: 0 
+    };
+
+    // 1. Hitung Transaksi dari db.transaksi
+    db.transaksi.forEach(row => {
+        const masuk = parseFloat(row["Masuk"]) || 0;
+        const keluar = parseFloat(row["Keluar"]) || 0;
+        const kategori = (row["Kategori"] || "").toLowerCase().trim();
+        const keterangan = (row["Keterangan"] || "").toLowerCase().trim();
+        const metode = (row["Metode"] || "cash").toLowerCase();
+        const netto = masuk - keluar;
+
+        if (masuk > 0) {
+            if (kategori === "saldo awal") data.saldoAwal += masuk;
+            else if (kategori === "penjualan") {
+                if (keterangan.includes("tarik dana shopee1")) data.totalTarikShopee += masuk;
+                else data.penjualanLangsung += masuk;
+            } 
+            else if (kategori === "cicilan piutang") data.cicilanPiutang += masuk;
+        }
+
+        if (keluar > 0) {
+            if (kategori === "operasional") data.operasional += keluar;
+            else if (kategori === "pembelian") data.pembelian += keluar;
+        }
+
+        if (metode.includes("rekening") || metode.includes("bank") || metode.includes("tf")) {
+            data.rekening += netto;
+        } else {
+            data.cash += netto;
+        }
+        data.saldo += netto;
+    });
+
+    // 2. Ambil Data dari db.piutang
+    db.piutang.forEach(row => {
+        data.totalTagihanPiutang += parseFloat(row["Total Tagihan"] || 0);
+        data.totalDPPiutang += parseFloat(row["DP"] || 0);
+        data.sisaPiutang += parseFloat(row["Sisa Piutang"] || row["Sisa"] || 0);
+    });
+
+    // 3. Hitung Saldo Shopee
+    let totalPendapatanShopeeNet = 0;
+    if (db.shopee_income && Array.isArray(db.shopee_income)) {
+        db.shopee_income.forEach(s => {
+            const net = parseFloat(s['Net Income'] || s.net_income || s['Total Penghasilan']) || 0;
+            totalPendapatanShopeeNet += net;
+        });
+    }
+    data.saldoShopee = totalPendapatanShopeeNet - data.totalTarikShopee;
+
+    // --- LOGIKA PERHITUNGAN TOTAL ---
+    const totalA = data.saldoAwal;
+    
+    // Penjualan Toko & Proyek (Nilai Kontrak/Nota)
+    const omsetBruto = data.penjualanLangsung + (data.totalTagihanPiutang - data.totalDPPiutang);
+    // Total B = Nilai Nota - Sisa Piutang (Menghasilkan Uang yang Benar-benar Diterima)
+    const totalB = omsetBruto - data.sisaPiutang;
+
+    const totalC = data.operasional + data.pembelian;
+    const totalD = data.totalTarikShopee + data.saldoShopee;
+
+    container.innerHTML = `
+        <div class="space-y-6 animate-fade col-span-full">
+            <div class="bg-gradient-to-br from-blue-600 to-indigo-700 p-8 rounded-[2.5rem] text-white shadow-2xl text-center">
+                <p class="text-xs font-bold uppercase opacity-80 mb-2">Total Saldo Kas</p>
+                <h2 class="text-4xl font-black">${formatIDR(data.saldo)}</h2>
+                <div class="mt-4 pt-4 border-t border-white/20 grid grid-cols-2 text-[11px]">
+                    <div class="border-r border-white/10">TUNAI: <b>${formatIDR(data.cash)}</b></div>
+                    <div>BANK: <b>${formatIDR(data.rekening)}</b></div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+                <table class="w-full text-left">
+                    <tbody class="divide-y divide-slate-50">
+                        <tr class="bg-slate-50 font-black">
+                            <td class="p-4 text-[10px] text-slate-500 uppercase">A. Total Saldo Awal</td>
+                            <td class="p-4 text-right text-sm text-slate-800">${formatIDR(totalA)}</td>
+                        </tr>
+
+                        <tr class="bg-blue-50/50">
+                            <td colspan="2" class="p-4 text-[10px] font-black text-blue-600 uppercase tracking-wider">B. Pendapatan (Offline)</td>
+                        </tr>
+                        <tr>
+                            <td class="p-4 text-sm text-slate-600 pl-8 font-semibold">Penjualan Toko & Proyek</td>
+                            <td class="p-4 text-right text-sm font-bold text-slate-700">${formatIDR(omsetBruto)}</td>
+                        </tr>
+                        <tr>
+                            <td class="p-4 text-[11px] text-red-400 pl-12 italic">Sisa Piutang (Mengurangi Kas)</td>
+                            <td class="p-4 text-right text-sm font-medium text-red-400">-${formatIDR(data.sisaPiutang)}</td>
+                        </tr>
+                        <tr class="font-black bg-blue-100/40">
+                            <td class="p-4 text-[10px] text-blue-800 uppercase pl-8 text-right">Total Pendapatan (B)</td>
+                            <td class="p-4 text-right text-sm text-blue-800">${formatIDR(totalB)}</td>
+                        </tr>
+
+                        <tr class="bg-red-50/50">
+                            <td colspan="2" class="p-4 text-[10px] font-black text-red-600 uppercase tracking-wider">C. Pengeluaran</td>
+                        </tr>
+                        <tr>
+                            <td class="p-4 text-sm text-slate-600 pl-8">Biaya Operasional</td>
+                            <td class="p-4 text-right text-sm font-bold text-red-500">-${formatIDR(data.operasional)}</td>
+                        </tr>
+                        <tr>
+                            <td class="p-4 text-sm text-slate-600 pl-8">Pembelian Stok & Alat</td>
+                            <td class="p-4 text-right text-sm font-bold text-red-500">-${formatIDR(data.pembelian)}</td>
+                        </tr>
+                        <tr class="font-black bg-red-100/40">
+                            <td class="p-4 text-[10px] text-red-800 uppercase pl-8 text-right">Total Pengeluaran (C)</td>
+                            <td class="p-4 text-right text-sm text-red-800">${formatIDR(totalC)}</td>
+                        </tr>
+
+                        <tr class="bg-orange-50/50">
+                            <td colspan="2" class="p-4 text-[10px] font-black text-orange-600 uppercase tracking-wider">D. Platform Online (Shopee)</td>
+                        </tr>
+                        <tr>
+                            <td class="p-4 text-sm text-slate-600 pl-8">Pencairan Shopee (Shopee1)</td>
+                            <td class="p-4 text-right text-sm font-bold text-orange-600">+${formatIDR(data.totalTarikShopee)}</td>
+                        </tr>
+                        <tr>
+                            <td class="p-4 text-sm text-slate-600 pl-8">Saldo Shopee (Belum Tarik)</td>
+                            <td class="p-4 text-right text-sm font-bold text-orange-600">${formatIDR(data.saldoShopee)}</td>
+                        </tr>
+                        <tr class="font-black bg-orange-100/40">
+                            <td class="p-4 text-[10px] text-orange-800 uppercase pl-8 text-right">Total Nilai Shopee (D)</td>
+                            <td class="p-4 text-right text-sm text-orange-800">${formatIDR(totalD)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+
+async function processPembelianExcel(file) {
+    if (!file) return;
+    
+    const btn = document.querySelector("button[onclick*='pembelianInput']");
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Memproses...';
+    btn.disabled = true;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const rawData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+
+            // Grouping berdasarkan Keterangan
+            const grouped = rawData.reduce((acc, row) => {
+                const ket = row['Keterangan'];
+                if (!acc[ket]) {
+                    acc[ket] = {
+                        id: "TRX-" + Date.now() + Math.floor(Math.random() * 1000),
+                        waktu: row['Waktu'] || new Date().toISOString().replace('T', ' ').split('.')[0],
+                        tipe: "KELUAR",
+                        kategori: "Pembelian",
+                        metode: row['Metode'] || "Cash",
+                        keterangan: ket,
+                        masuk: 0,
+                        keluar: 0,
+                        subjek: row['Keterangan'].replace('Pembelian dari ', ''), // Ekstrak nama subjek jika ada
+                        diskon: 0,
+                        items: []
+                    };
+                }
+                
+                const harga = parseFloat(row['Harga Produk']) || 0;
+                const qty = parseFloat(row['Qty']) || 0;
+                const totalRow = parseFloat(row['Total Harga Produk']) || (harga * qty);
+
+                acc[ket].keluar += totalRow;
+                acc[ket].items.push({
+                    nama: row['Nama Produk'],
+                    qty: qty,
+                    harga: harga
+                });
+                
+                return acc;
+            }, {});
+
+            const finalData = Object.values(grouped).map(g => ({
+                ...g,
+                detail_json: JSON.stringify(g.items)
+            }));
+
+            if (finalData.length === 0) return alert("Data kosong");
+
+            await fetch(window.SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'insertPembelianData',
+                    data: finalData
+                })
+            });
+
+            alert(`Berhasil mengimpor ${finalData.length} transaksi pembelian.`);
+            if(typeof fetchAllData === 'function') fetchAllData(); 
+        } catch (error) {
+            console.error(error);
+            alert("Gagal: Pastikan header Excel sesuai: Waktu, Keterangan, Nama Produk, Harga Produk, Qty, Total Harga Produk, Metode");
+        } finally {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
+        
+// Fungsi Reset jika ingin kembali ke pengaturan awal
+function resetLRFilter() {
+    document.getElementById('lrDateStart').value = document.getElementById('dateStart').value;
+    document.getElementById('lrDateEnd').value = document.getElementById('dateEnd').value;
+    renderLabaRugi();
+}
+        
+        function handleSearch() { currentPage = 1; applyFilter(); }
+
+        function setDateFilter(mode) {
+            dateFilterMode = mode;
+            currentPage = 1;
+            const startInput = document.getElementById('dateStart');
+            const endInput = document.getElementById('dateEnd');
+            const now = new Date();
+
+            const formatDate = (date) => {
+                const d = new Date(date);
+                if (isNaN(d.getTime())) return '';
+                let month = '' + (d.getMonth() + 1);
+                let day = '' + d.getDate();
+                let year = d.getFullYear();
+                if (month.length < 2) month = '0' + month;
+                if (day.length < 2) day = '0' + day;
+                return [year, month, day].join('-');
+            };
+
+            if (mode === 'today') {
+                const todayStr = formatDate(now);
+                startInput.value = todayStr;
+                endInput.value = todayStr;
+            } else if (mode === 'month') {
+                const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+                let lastTransDate = new Date(now.getFullYear(), now.getMonth() + 1, 0); 
+                
+                if (db.transaksi && db.transaksi.length > 0) {
+                    const currentMonth = now.getMonth();
+                    const currentYear = now.getFullYear();
+                    const monthDates = db.transaksi
+                        .map(r => new Date(r["Waktu"]))
+                        .filter(d => !isNaN(d.getTime()) && d.getMonth() === currentMonth && d.getFullYear() === currentYear);
+                    if (monthDates.length > 0) lastTransDate = new Date(Math.max(...monthDates.map(d => d.getTime())));
+                }
+                startInput.value = formatDate(firstDay);
+                endInput.value = formatDate(lastTransDate);
+            } else if (mode === 'all') {
+                if (db.transaksi && db.transaksi.length > 0) {
+                    const dates = db.transaksi.map(r => new Date(r["Waktu"]).getTime()).filter(t => !isNaN(t));
+                    if (dates.length > 0) {
+                        startInput.value = formatDate(new Date(Math.min(...dates)));
+                        endInput.value = formatDate(new Date(Math.max(...dates)));
+                    }
+                }
+            }
+
+            ['all', 'today', 'month'].forEach(m => {
+                document.getElementById(`btn-date-${m}`).classList.toggle('filter-btn-active', m === mode);
+            });
+
+            applyFilter();
+        }
+
+        function handleDateChange() {
+            dateFilterMode = 'custom';
+            ['all', 'today', 'month'].forEach(m => {
+                document.getElementById(`btn-date-${m}`).classList.remove('filter-btn-active');
+            });
+            currentPage = 1;
+            applyFilter();
+        }
+
+        function resetDateRange() { setDateFilter('all'); }
+
+        function applyFilter() {
+    const query = document.getElementById('searchInput').value.toLowerCase();
+    const startVal = document.getElementById('dateStart').value;
+    const endVal = document.getElementById('dateEnd').value;
+
+    let data = db[currentTab] || [];
+    
+    // 1. Filter berdasarkan pencarian kata kunci
+    let result = data.filter(row => Object.values(row).some(v => String(v).toLowerCase().includes(query)));
+
+    // 2. Filter khusus Piutang (hanya yang belum lunas)
+    if (currentTab === 'piutang') {
+        result = result.filter(row => (parseFloat(row["Sisa Piutang"]) || 0) > 0);
+    }
+
+    // 3. Filter berdasarkan Tanggal (kecuali tab stok)
+    if (currentTab !== 'stok' && (startVal || endVal)) {
+        result = result.filter(row => {
+            const dateStr = row["Waktu"] || row["Update Terakhir"];
+            if(!dateStr) return true;
+            const itemTime = new Date(dateStr).getTime();
+            if(isNaN(itemTime)) return true;
+            
+            let pass = true;
+            if(startVal) pass = pass && itemTime >= new Date(startVal).getTime();
+            if(endVal) pass = pass && itemTime <= new Date(endVal).setHours(23, 59, 59, 999);
+            return pass;
+        });
+    }
+
+    // --- TAMBAHKAN LOGIKA PENGURUTAN DI SINI ---
+    if (currentTab === 'stok') {
+        const grouped = result.reduce((acc, item) => {
+            const nama = (item["Nama Barang"] || "").trim();
+            if (!acc[nama]) {
+                acc[nama] = { 
+                    ...item, 
+                    "Masuk": 0, 
+                    "Keluar": 0, 
+                    "Sisa Stok": 0,
+                    // Pastikan mengambil harga beli terbaru (Kolom E)
+                    "Harga Beli Terbaru": parseFloat(item["Harga Beli Terbaru"]) || 0 
+                };
+            }
+            acc[nama]["Masuk"] += parseFloat(item["Masuk"]) || 0;
+            acc[nama]["Keluar"] += parseFloat(item["Keluar"]) || 0;
+            acc[nama]["Sisa Stok"] += parseFloat(item["Sisa Stok"]) || 0;
+            return acc;
+        }, {});
+
+        result = Object.values(grouped).sort((a, b) => 
+            a["Nama Barang"].localeCompare(b["Nama Barang"])
+        );
+    }
+    // ------------------------------------------
+
+    filteredData = result;
+    document.getElementById('rowCounter').innerText = `${filteredData.length} DATA DITEMUKAN`;
+    calculateStats(); 
+    updatePagination();
+    renderTableBody();
+}
+
+        function updatePagination() {
+            const totalPages = Math.ceil(filteredData.length / rowsPerPage) || 1;
+            if (currentPage > totalPages) currentPage = totalPages;
+            document.getElementById('currentPageLabel').innerText = currentPage;
+            document.getElementById('totalPagesLabel').innerText = totalPages;
+            document.getElementById('prevBtn').disabled = currentPage === 1;
+            document.getElementById('nextBtn').disabled = currentPage === totalPages;
+        }
+
+        function renderTableBody() {
+            const body = document.getElementById('tableBody');
+            body.innerHTML = '';
+            const startIndex = (currentPage - 1) * rowsPerPage;
+            const paginatedData = filteredData.slice(startIndex, startIndex + rowsPerPage);
+
+            if(paginatedData.length === 0) {
+                body.innerHTML = `<tr><td colspan="5" class="p-10 text-center text-slate-300 italic">Tidak ada data untuk ditampilkan</td></tr>`;
+                return;
+            }
+
+            paginatedData.forEach((row) => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition-colors border-b border-slate-50 cursor-pointer active:bg-slate-100";
+                tr.onclick = () => showDetail(row);
+                
+                let html = '';
+                if (currentTab === 'transaksi') {
+                    const m = parseFloat(row["Masuk"]) || 0;
+                    const k = parseFloat(row["Keluar"]) || 0;
+                    const isTransfer = (row["Kategori"] || "").toLowerCase() === "transfer saldo";
+                    
+                    html = `
+                        <td class="px-4 py-3">
+                            <div class="text-[8px] text-slate-400 font-bold mb-0.5 uppercase">${row["Waktu"]}</div>
+                            <div class="font-bold text-slate-800 line-clamp-1">${isTransfer ? '<i class="fas fa-sync text-blue-400 mr-1"></i> ' : ''}${row["Keterangan"]}</div>
+                            <div class="mt-1"><span class="px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded text-[8px] font-black uppercase tracking-tighter">${row["Kategori"]}</span></div>
+                        </td>
+                        <td class="px-4 py-3 text-right font-bold ${isTransfer ? 'text-blue-500' : (m > 0 ? 'text-green-600' : 'text-red-600')}">${formatIDR(m > 0 ? m : k)}</td>
+                    `;
+                } else if (currentTab === 'piutang') {
+                    html = `
+                        <td class="px-4 py-3"><div class="font-bold text-slate-800">${row["Nama Pelanggan"]}</div><div class="text-[9px] text-slate-400 uppercase">${row["Waktu"]}</div></td>
+                        <td class="px-4 py-3 text-right text-red-600 font-bold">${formatIDR(row["Sisa Piutang"])}</td>
+                    `;
+                } else if (currentTab === 'stok') {
+    const sisaStok = parseFloat(row["Sisa Stok"]) || 0;
+    const hargaBeli = parseFloat(row["Harga Beli Terbaru"]) || 0;
+    
+    // Logika: Jika sisaStok < 0, maka pengali adalah 0
+    const nilaiStok = Math.max(0, sisaStok) * hargaBeli;
+
+    html = `
+        <td class="px-4 py-3">
+            <div class="font-bold text-slate-800">${row["Nama Barang"]}</div>
+            <div class="text-[9px] text-slate-400 mt-0.5">
+                HB: Rp ${hargaBeli.toLocaleString('id-ID')} | 
+                <span class="text-blue-500 font-bold">Nilai: Rp ${nilaiStok.toLocaleString('id-ID')}</span>
+            </div>
+        </td>
+        <td class="px-4 py-3 text-center">
+            <span class="px-2 py-1 ${sisaStok < 0 ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-700'} rounded-lg font-black">
+                ${sisaStok}
+            </span>
+        </td>
+    `;
+}
+                tr.innerHTML = html;
+                body.appendChild(tr);
+            });
+            document.querySelector('.table-container').scrollTop = 0;
+        }
+
+        function renderContent() {
+            const head = document.getElementById('tableHead');
+            if (currentTab === 'transaksi') head.innerHTML = `<tr><th class="px-4 py-3">Transaksi</th><th class="px-4 py-3 text-right">Nominal</th></tr>`;
+            else if (currentTab === 'piutang') head.innerHTML = `<tr><th class="px-4 py-3">Pelanggan</th><th class="px-4 py-3 text-right">Sisa</th></tr>`;
+            else if (currentTab === 'stok') head.innerHTML = `<tr><th class="px-4 py-3">Barang</th><th class="px-4 py-3 text-center">Stok</th></tr>`;
+            applyFilter();
+        }
+
+        function prevPage() { if (currentPage > 1) { currentPage--; updatePagination(); renderTableBody(); } }
+        function nextPage() { if (currentPage < Math.ceil(filteredData.length / rowsPerPage)) { currentPage++; updatePagination(); renderTableBody(); } }
+
+        function showDetail(data) {
+            const modal = document.getElementById('detailModal');
+            const content = document.getElementById('modalContent');
+            const body = document.getElementById('modalBody');
+            document.body.classList.add('modal-open');
+            
+            let html = '';
+            if (currentTab === 'transaksi') {
+                let itemsHtml = '<p class="text-slate-400 italic text-[11px]">Tidak ada rincian produk</p>';
+                if (data["Detail JSON"]) {
+                    try {
+                        const items = JSON.parse(data["Detail JSON"]);
+                        if (Array.isArray(items)) {
+                            itemsHtml = `<div class="bg-slate-50 rounded-2xl border border-slate-100 overflow-hidden">
+                                <table class="w-full text-[11px]">
+                                    <thead class="bg-slate-100/50 text-slate-500 font-bold uppercase text-[8px]"><tr><th class="p-3 text-left">Item</th><th class="p-3 text-center">Qty</th><th class="p-3 text-right">Harga</th></tr></thead>
+                                    <tbody class="divide-y divide-slate-100">${items.map(i => `<tr><td class="p-3 font-medium text-slate-700">${i.nama || '-'}</td><td class="p-3 text-center font-bold">${i.qty || 1}</td><td class="p-3 text-right font-black text-slate-900">${formatIDR(i.harga)}</td></tr>`).join('')}</tbody>
+                                </table>
+                            </div>`;
+                        }
+                    } catch(e) {}
+                }
+                html = `
+                    <div class="space-y-6">
+                        <div class="text-center pb-6 border-b border-slate-100">
+                            <div class="text-[9px] text-slate-400 font-bold uppercase tracking-widest mb-1">Total Nominal</div>
+                            <div class="text-3xl font-black ${(data["Kategori"]||"").toLowerCase()==='transfer saldo' ? 'text-blue-600' : (data["Tipe"]==='MASUK'?'text-green-600':'text-red-600')}">${formatIDR(parseFloat(data["Masuk"]) || parseFloat(data["Keluar"]))}</div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-6">
+                            <div><label class="text-[8px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Waktu</label><p class="text-xs font-bold text-slate-800">${data["Waktu"]}</p></div>
+                            <div><label class="text-[8px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Kategori</label><p class="text-xs font-bold text-slate-800 uppercase">${data["Kategori"]}</p></div>
+                        </div>
+                        <div><label class="text-[8px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Keterangan</label><p class="text-xs text-slate-600 font-medium leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">${data["Keterangan"]}</p></div>
+                        <div><label class="text-[8px] font-bold text-slate-400 uppercase tracking-wider block mb-2">Rincian Pembelian</label>${itemsHtml}</div>
+                    </div>
+                `;
+            } else if (currentTab === 'piutang') {
+                html = `
+                    <div class="space-y-6 text-center">
+                        <div><div class="text-[9px] text-slate-400 font-bold uppercase mb-1">Tagihan Belum Lunas</div><div class="text-3xl font-black text-red-600">${formatIDR(data["Sisa Piutang"])}</div></div>
+                        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100 text-left space-y-3">
+                            <div class="flex justify-between text-xs"><span class="text-slate-400 font-bold uppercase text-[9px]">Nama Pelanggan</span><span class="font-bold text-slate-800">${data["Nama Pelanggan"]}</span></div>
+                            <div class="flex justify-between text-xs"><span class="text-slate-400 font-bold uppercase text-[9px]">Total Invoice</span><span class="font-bold text-slate-800">${formatIDR(data["Total Tagihan"])}</span></div>
+                            <div class="flex justify-between text-xs"><span class="text-slate-400 font-bold uppercase text-[9px]">Telah Dibayar</span><span class="font-bold text-green-600">${formatIDR(data["DP"])}</span></div>
+                        </div>
+                    </div>
+                `;
+            } else if (currentTab === 'stok') {
+    const sisaStok = parseFloat(data["Sisa Stok"]) || 0;
+    const hargaBeli = parseFloat(data["Harga Beli Terbaru"]) || 0;
+    
+    // Perhitungan nilai stok dengan proteksi angka 0
+    const nilaiStok = Math.max(0, sisaStok) * hargaBeli;
+
+    html = `
+        <div class="space-y-6 text-center">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl text-2xl mb-2"><i class="fas fa-box"></i></div>
+            <h4 class="text-xl font-black text-slate-800 px-4">${data["Nama Barang"]}</h4>
+            
+            <div class="grid grid-cols-2 gap-3 px-4">
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <div class="text-[8px] text-slate-400 font-bold uppercase mb-1">Harga Beli Terbaru</div>
+                    <div class="text-xs font-bold text-slate-700">Rp ${hargaBeli.toLocaleString('id-ID')}</div>
+                </div>
+                <div class="bg-blue-50 p-3 rounded-xl border border-blue-100">
+                    <div class="text-[8px] text-blue-400 font-bold uppercase mb-1">Total Nilai Stok</div>
+                    <div class="text-xs font-bold text-blue-700">Rp ${nilaiStok.toLocaleString('id-ID')} ${sisaStok < 0 ? '(Stok Habis)' : ''}</div>
+                </div>
+            </div>
+            </div>
+    `;
+}
+            body.innerHTML = html;
+            modal.classList.remove('hidden');
+            setTimeout(() => { content.classList.remove('translate-y-full', 'scale-95', 'opacity-0'); }, 10);
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('detailModal');
+            const content = document.getElementById('modalContent');
+            document.body.classList.remove('modal-open');
+            content.classList.add('translate-y-full', 'scale-95', 'opacity-0');
+            setTimeout(() => { modal.classList.add('hidden'); }, 250);
+        }
+
+        window.onclick = function(e) { if (e.target == document.getElementById('detailModal')) closeModal(); }
+        window.onload = fetchAllData;
+    </script>
+</body>
+</html>
